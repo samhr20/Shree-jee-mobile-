@@ -13,7 +13,7 @@ const BASE_KEY = "shree_ji_mobile_sync_base";
 const DEVICE_KEY = "shree_ji_mobile_device_tag";
 const SAFETY_KEY = "shree_ji_mobile_before_last_sync";
 const COLLECTIONS = ["mobiles", "accessories", "ledger", "repairs", "parties", "emis"];
-const SETTING_KEYS = ["shopName", "shopPhone", "shopAddress", "openingCash"];
+const SETTING_KEYS = ["shopName", "shopPhone", "shopAddress", "openingCash", "openingUpi"];
 
 const todayStr = () => {
   const d = new Date();
@@ -32,6 +32,7 @@ function getEmptyData() {
     shopPhone: "",
     shopAddress: "Haryana, India",
     openingCash: 0,
+    openingUpi: 0,
     mobiles: [],
     accessories: [],
     ledger: [],
@@ -53,7 +54,6 @@ function loadLocalCache() {
   const raw = localStorage.getItem(STORAGE_KEY);
   try {
     if (raw) return normalizeData(JSON.parse(raw));
-    // Storage has no data: forget the sync history so nothing gets "deleted" in the Sheet
     localStorage.removeItem(BASE_KEY);
   } catch (e) {
     console.error("Could not read saved data", e);
@@ -68,7 +68,6 @@ function loadLocalCache() {
 // HELPERS
 // ============================================================================
 
-// Same shape and types for local, Sheet and backup data
 function normalizeData(d) {
   const out = Object.assign(getEmptyData(), d || {});
   COLLECTIONS.forEach(name => {
@@ -90,11 +89,14 @@ function normalizeData(d) {
     const full = Object.assign({ emiId: "", emiPaid: 0, extraIncome: 0, charge: 0 }, t, { cashPaid: cash, upiPaid: upi });
     out.ledger[i] = Object.keys(full).sort().reduce((o, k) => { o[k] = full[k]; return o; }, {});
   });
-  SETTING_KEYS.forEach(k => { out[k] = k === "openingCash" ? Number(out[k] || 0) : String(out[k] === null || out[k] === undefined ? "" : out[k]); });
+  SETTING_KEYS.forEach(k => {
+    out[k] = (k === "openingCash" || k === "openingUpi")
+      ? Number(out[k] || 0)
+      : String(out[k] === null || out[k] === undefined ? "" : out[k]);
+  });
   return out;
 }
 
-// Makes user text safe inside HTML
 function esc(v) {
   return String(v === null || v === undefined ? "" : v)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -108,7 +110,6 @@ function newId(prefix) {
   return prefix + Date.now().toString(36).toUpperCase() + randomTag(3);
 }
 
-// Short readable IDs; the device tag stops two devices creating the same ID
 function nextItemId(prefix, list, pad) {
   let tag = localStorage.getItem(DEVICE_KEY);
   if (!tag) { tag = randomTag(2); localStorage.setItem(DEVICE_KEY, tag); }
@@ -149,8 +150,6 @@ function updateSyncBadge(state, text, subtext) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Three-way merge. base = what this device and the Sheet agreed on last time.
-// A record changed or deleted here wins; otherwise the Sheet's version is used.
 function mergeData(base, local, remote) {
   const out = {};
   SETTING_KEYS.forEach(k => {
@@ -165,10 +164,10 @@ function mergeData(base, local, remote) {
     ids.forEach(id => {
       const bv = b.get(id), lv = l.get(id), rv = r.get(id);
       let pick;
-      if (!bv) pick = lv || rv;                       // new record
-      else if (!lv) pick = undefined;                 // deleted here
-      else if (!same(lv, bv)) pick = lv;              // edited here
-      else pick = rv;                                 // unchanged here: Sheet decides (incl. deletion)
+      if (!bv) pick = lv || rv;
+      else if (!lv) pick = undefined;
+      else if (!same(lv, bv)) pick = lv;
+      else pick = rv;
       if (pick) out[name].push(pick);
     });
   });
@@ -178,7 +177,6 @@ function mergeData(base, local, remote) {
 function loadBase() {
   try {
     const saved = JSON.parse(localStorage.getItem(BASE_KEY));
-    // A base belongs to one Sheet only
     if (!saved || saved.url !== getCloudUrl()) return null;
     saved.data = normalizeData(saved.data);
     return saved;
@@ -206,18 +204,16 @@ async function runSync() {
     const snapshot = normalizeData(db);
     let saved = loadBase();
     const remoteEmpty = COLLECTIONS.every(n => remote[n].length === 0);
-    // An empty Sheet nobody synced to since (new or hand-cleared) must not delete local records
     if (saved && remoteEmpty && (pulled.rev === 0 || pulled.rev <= saved.rev)) saved = null;
 
     const merged = mergeData(saved && saved.data, snapshot, remote);
     let rev = pulled.rev;
     if (!same(merged, remote)) {
       const pushed = await callCloud({ action: "push", baseRev: pulled.rev, data: merged });
-      if (pushed.conflict) continue;                 // another device saved in between
+      if (pushed.conflict) continue;
       rev = pushed.rev;
     }
 
-    // Anything typed while we were talking to the server is kept
     const current = normalizeData(db);
     const next = mergeData(snapshot, current, merged);
     if (!same(next, current)) {
@@ -270,7 +266,6 @@ async function triggerAutoPush(silent = true) {
   return ok;
 }
 
-// Every add/edit/delete saves locally first, then syncs
 async function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
   setPendingSync(true);
@@ -308,7 +303,6 @@ function showCloudMsg(msg, isError) {
   box.className = "alert-box" + (isError ? " error" : "");
 }
 
-// Retry unsent changes every 15s; fetch other devices' entries every 60s
 setInterval(() => {
   if (hasPendingSync() && getCloudUrl() && getToken() && !isSyncingNow) triggerAutoPush(true);
 }, 15000);
@@ -472,6 +466,7 @@ function renderAll() {
   fill("settingShopPhone", db.shopPhone || "");
   fill("settingShopAddress", db.shopAddress || "");
   fill("settingOpeningCash", db.openingCash || 0);
+  fill("settingOpeningUpi", db.openingUpi || 0);
 
   renderDashboard();
   renderLedger();
@@ -501,7 +496,6 @@ function renderDashboard() {
     <div class="kpi-card ${netProfit >= 0 ? "green" : "red"}"><div class="label">Net Profit</div><div class="value">${fmtINR(netProfit)}</div></div>
   `;
 
-  // Category Breakdown
   const cats = ["Mobile Sale", "Accessory Sale", "Repair / Service", "Other Income", "Stock Purchase (Accessories)", "Stock Purchase (Mobile)", "Shop Rent", "Electricity Bill", "Staff Salary", "Refreshments & Tea", "Transport & Courier", "Other Expense", "Owner Withdrawal"];
   let bHtml = `<thead><tr><th>Category</th><th style="text-align:right">Total (₹)</th></tr></thead><tbody>`;
   let hasAnyRow = false;
@@ -524,9 +518,8 @@ function renderDashboard() {
   bHtml += `</tbody>`;
   document.getElementById("periodBreakdownTable").innerHTML = bHtml;
 
-  // Live Overall Cash, UPI, Stock & Khata
   let cashDrawer = Number(db.openingCash || 0);
-  let upiBank = 0;
+  let upiBank = Number(db.openingUpi || 0);
   db.ledger.forEach(t => {
     const type = getTxnType(t.category);
     const hasSplit = t.cashPaid !== undefined;
@@ -560,7 +553,6 @@ function renderDashboard() {
     if (st.dueNow > 0) { dueCount++; dueAmount += st.dueNow; }
   });
 
-  // Today's position, shown first (not affected by the date filter)
   document.getElementById("heroKpis").innerHTML = [
     ["Cash in Drawer", fmtINR(cashDrawer), ""],
     ["UPI / Bank Balance", fmtINR(upiBank), ""],
@@ -736,7 +728,6 @@ function uniqueParties() {
   return [...seen.values()];
 }
 
-// Customer account = sales side; Supplier account = purchase/expense side
 function getPartyTotals(party) {
   const isSupplier = party.type === "Supplier";
   const mine = db.ledger.filter(t => nameKey(t.partyName) === nameKey(party.name));
@@ -768,7 +759,6 @@ function renderKhata() {
 
   document.getElementById("khataBody").innerHTML = rows.map(p => {
     const { newCredit, settled, due } = getPartyTotals(p);
-
     return `
       <tr>
         <td><strong>${esc(p.name)}</strong></td>
@@ -797,7 +787,6 @@ function closeModal() {
   document.getElementById("modalBackdrop").classList.add("hidden");
 }
 
-// Status changes always go through the ledger so cash and revenue stay correct
 function quickToggleMobileStatus(id, newStatus) {
   const m = db.mobiles.find(x => x.id === id);
   if (!m || m.status === newStatus) return;
@@ -825,7 +814,6 @@ function markMobileInStock(m) {
   m.customer = "";
 }
 
-// Cash and UPI boxes used on every payment screen. Whatever is left unpaid is udhaar.
 function payFields(p, amountId, total) {
   return `
     <div class="form-row-2">
@@ -842,18 +830,15 @@ function showDue(p, amountId) {
     due > 0 ? `${["Finance", "Shop"].includes(payType(p)) ? "EMI amount" : "Due"}: ${fmtINR(due)}` : due < 0 ? `${fmtINR(-due)} extra entered` : "";
 }
 
-// Typing the UPI part fills the rest as cash
 function onUpiInput(p, amountId) {
   const num = id => Number(document.getElementById(id).value || 0);
   document.getElementById(p + "Cash").value = Math.max(0, num(amountId) - num(p + "Upi"));
   showDue(p, amountId);
 }
 
-// New total: start as fully cash
 function fillPay(p, amountId) {
   const total = document.getElementById(amountId).value;
   const type = payType(p);
-  // EMI: user types the down payment. Card: the bank pays everything.
   document.getElementById(p + "Cash").value = type === "Normal" ? total : 0;
   document.getElementById(p + "Upi").value = type === "Card" ? total : 0;
   showDue(p, amountId);
@@ -871,10 +856,9 @@ function paymentFields(cash, upi) {
   return { payMode, paidNow: cash + upi, cashPaid: cash, upiPaid: upi };
 }
 
-// Used when a cost or sale price is edited later
 function changeAmount(txn, amount) {
   let cash = Number(txn.cashPaid || 0), upi = Number(txn.upiPaid || 0);
-  if (cash + upi === Number(txn.amount)) cash += amount - Number(txn.amount);   // was fully paid
+  if (cash + upi === Number(txn.amount)) cash += amount - Number(txn.amount);
   else cash = Math.min(cash, amount);
   if (cash < 0 || cash + upi > amount) { upi = Math.min(upi, amount); cash = Math.max(0, Math.min(cash, amount - upi)); }
   Object.assign(txn, { amount }, paymentFields(cash, upi));
@@ -882,7 +866,6 @@ function changeAmount(txn, amount) {
 
 const paidText = t => t.cashPaid && t.upiPaid ? `Cash ${fmtINR(t.cashPaid)} + UPI ${fmtINR(t.upiPaid)}` : t.payMode;
 
-// Checks a payment; returns clean values or null after telling the user what is wrong
 function checkPayment(amount, { cash, upi }, party, type) {
   if (!(amount > 0)) { alert("Amount must be more than 0."); return null; }
   const paid = cash + upi;
@@ -1019,7 +1002,6 @@ function onSellMobileSelectChange() {
   }
 }
 
-// Used by both sale screens. Returns the ledger entry, or null if something is wrong.
 function recordMobileSale({ mobId, model, cost, buyMode, date, price, payment, customer, notes, emi }) {
   let m = null;
   if (mobId && mobId !== "__DIRECT__") {
@@ -1139,7 +1121,7 @@ function openSaleModal() {
 
 function onTxCatChange() {
   const cat = document.getElementById("txCat").value;
-  if (cat === "Stock Purchase (Mobile)") {       // needs IMEI etc., so use the stock form
+  if (cat === "Stock Purchase (Mobile)") {
     openMobileModal();
     return;
   }
@@ -1150,7 +1132,6 @@ function onTxCatChange() {
   document.getElementById("txEmiRow").classList.toggle("hidden", !isMobSale);
   document.getElementById("txType").value = "Normal";
   onPayTypeChange("tx", "txAmt");
-  // Never carry an old amount over to a new category
   document.getElementById("txAmt").value = "";
   fillPay("tx", "txAmt");
   document.getElementById("txParty").value = getTxnType(cat) === "Income" ? "Walk-in Customer" : "";
@@ -1529,7 +1510,6 @@ function newEmi(input, base) {
   return rec;
 }
 
-// Same day every month; 31 Jan becomes 28/29 Feb
 function addMonths(dateStr, n) {
   const [y, m, d] = dateStr.split("-").map(Number);
   const last = new Date(y, m - 1 + n + 1, 0);
@@ -1539,7 +1519,6 @@ function addMonths(dateStr, n) {
 const emiReceipts = (id) => db.ledger.filter(t => t.emiId === id && EMI_CATS.includes(t.category));
 const hasEmiReceipts = (id) => Boolean(id) && emiReceipts(id).length > 0;
 
-// Payments fill the oldest instalment first, so part payments work automatically
 function getEmiStatus(e) {
   const total = Number(e.principal || 0) + Number(e.interest || 0);
   const received = emiReceipts(e.id).reduce((s, t) => s + Number(t.emiPaid || 0), 0);
@@ -1669,7 +1648,6 @@ function confirmEmiReceive(id) {
     applied = cash + upi - late;
     if (cash < 0 || upi < 0 || late < 0 || applied < 0 || !(cash + upi > 0)) return alert("Enter valid amounts.");
     if (applied > st.pending) return alert(`Only ${fmtINR(st.pending)} is pending.`);
-    // Interest share of this payment, counted as income when received
     const share = paid => Math.round(paid * Number(e.interest || 0) / (st.total || 1));
     extra = late + share(st.received + applied) - share(st.received);
   }
@@ -1684,7 +1662,6 @@ function confirmEmiReceive(id) {
   if (e.type === "Shop") showReceipt(txn.id);
 }
 
-// EMIs that started before this software
 function openOldEmiModal() {
   openModal("Add an existing EMI", `
     <div class="form-group"><label>Type</label><select id="oeType"><option value="Shop">Shop EMI</option><option value="Finance">Finance company</option></select></div>
@@ -1758,6 +1735,7 @@ function saveShopSettings() {
   db.shopPhone = document.getElementById("settingShopPhone").value.trim();
   db.shopAddress = document.getElementById("settingShopAddress").value.trim();
   db.openingCash = Number(document.getElementById("settingOpeningCash").value || 0);
+  db.openingUpi = Number(document.getElementById("settingOpeningUpi").value || 0);
   saveState();
   alert("Shop settings saved.");
 }
@@ -1765,7 +1743,6 @@ function saveShopSettings() {
 function exportLedgerCSV() {
   const headers = ["ID", "Date", "Category", "ItemID", "Qty", "TotalAmount", "PaymentMode", "PaidNow", "PartyName", "Notes", "CashPaid", "UpiPaid", "EmiID", "ExtraIncome", "Charge"];
   const lines = [headers.join(",")];
-  // Quote every text cell; a leading = + - @ would run as a formula in Excel
   const cell = v => {
     let text = String(v === null || v === undefined ? "" : v);
     if (typeof v === "string" && /^[=+\-@]/.test(text)) text = "'" + text;
@@ -1817,7 +1794,6 @@ function loadSampleDemoData() {
   saveState();
 }
 
-// Fields visible on a closed card; the rest appear when the card is tapped
 const CARD_FIELDS = {
   ledgerBody: ["Date", "Category", "Total (₹)"],
   mobilesBody: ["Mobile Model", "Target (₹)", "Status (Quick Switch)"],
@@ -1831,7 +1807,6 @@ document.querySelector(".main-area").addEventListener("click", (e) => {
   if (row && !e.target.closest("button, select, a, input")) row.classList.toggle("open");
 });
 
-// On phones each table row is shown as a card, so every cell carries its column name
 function labelTables() {
   document.querySelectorAll(".table-wrap table").forEach(table => {
     const heads = [...table.querySelectorAll("thead th")].map(th => th.textContent.trim());
@@ -1840,7 +1815,6 @@ function labelTables() {
       [...tr.children].forEach((td, i) => {
         td.dataset.label = heads[i] || "";
         td.classList.toggle("extra", tr.children.length > 1 && i < tr.children.length - 1 && !shown.includes(heads[i]));
-        // Keep a cell's content together as one block beside its label
         if (!td.querySelector(":scope > .cell")) {
           const box = document.createElement("div");
           box.className = "cell";
