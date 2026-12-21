@@ -2,22 +2,10 @@
  * ============================================================================
  * SHREE JI MOBILE — GOOGLE SHEETS CLOUD BACKEND (Google Apps Script) — v3
  * ============================================================================
- * How to deploy:
- * 1. Open your Google Sheet -> Extensions -> Apps Script.
- * 2. Delete existing code in Code.gs and paste this ENTIRE file.
- * 3. Click Save (Ctrl+S).
- * 4. Project Settings (gear icon) -> Script properties -> add SHOP_TOKEN = a long password.
- * 5. Deploy -> Manage deployments -> pencil (edit) icon -> Version: "New version" -> Deploy.
- *    (First time: Deploy -> New deployment -> Web app -> Execute as: Me,
- *     Who has access: Anyone -> Deploy -> Authorize.)
- * 6. Copy the Web App URL (ends with /exec) and paste it in the POS app
- *    -> "Google Sheet & Backup" tab, with the same password.
- * ============================================================================
  */
 
 const API_VERSION = 3;
 
-// New columns are only ever added at the END, so old rows stay correct.
 const SHEETS_CONFIG = {
   Mobiles: [
     "id", "model", "imei", "purchaseDate", "supplier",
@@ -64,7 +52,6 @@ function setupSheetsIfNeeded() {
       sheet = ss.insertSheet(sheetName);
     }
     const headers = SHEETS_CONFIG[sheetName];
-    // Write headers when the sheet is new OR an older version has fewer columns
     let current = [];
     if (sheet.getLastRow() > 0) {
       current = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
@@ -79,7 +66,6 @@ function setupSheetsIfNeeded() {
       sheet.setFrozenRows(1);
     }
   });
-  // Remove default "Sheet1" if empty and other sheets exist
   const defaultSheet = ss.getSheetByName("Sheet1");
   if (defaultSheet && ss.getSheets().length > 1 && defaultSheet.getLastRow() === 0) {
     ss.deleteSheet(defaultSheet);
@@ -107,14 +93,12 @@ function readSheetObjects(sheet, headers) {
     });
 }
 
-// Text is stored as text (keeps +91, leading zeros, IMEI and dates; blocks formulas)
 function toCell(header, value) {
   if (value === undefined || value === null || value === "") return "";
   if (NUMBER_HEADERS.indexOf(header) !== -1) return Number(value) || 0;
   return "'" + value;
 }
 
-// Write the new rows first, then clear only the leftover rows, so a failure never leaves the sheet empty
 function writeRows(sheet, width, rows) {
   const oldLast = sheet.getLastRow();
   if (rows.length) sheet.getRange(2, 1, rows.length, width).setValues(rows);
@@ -142,18 +126,17 @@ function readDatabase(ss) {
   readSheetObjects(ss.getSheetByName("Settings"), SHEETS_CONFIG.Settings)
     .forEach(r => { if (r.key) settings[r.key] = r.value; });
   db.openingCash = Number(settings.openingCash || 0);
+  db.openingUpi = Number(settings.openingUpi || 0);
   db.shopName = String(settings.shopName || "Shree Ji Mobile");
   db.shopPhone = String(settings.shopPhone || "");
   db.shopAddress = String(settings.shopAddress === undefined ? "Haryana, India" : settings.shopAddress);
   return db;
 }
 
-// No data is served over GET
 function doGet() {
   return jsonResponse({ ok: true, message: "Shree Ji Mobile API is running." });
 }
 
-// All reading and writing: POST with the shop password
 function doPost(e) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return jsonResponse({ ok: false, error: "Server busy, will retry." });
@@ -170,7 +153,6 @@ function doPost(e) {
     if (body.action === "pull") return jsonResponse({ ok: true, rev: rev, data: readDatabase(ss) });
     if (body.action !== "push") return jsonResponse({ ok: false, error: "Unknown action." });
 
-    // Another device saved after this one pulled: make it pull and merge again
     if (body.baseRev !== rev) return jsonResponse({ ok: false, conflict: true, rev: rev });
 
     const db = body.data;
@@ -182,6 +164,7 @@ function doPost(e) {
     });
     const settings = [
       ["openingCash", Number(db.openingCash) || 0],
+      ["openingUpi", Number(db.openingUpi) || 0],
       ["shopName", "'" + (db.shopName || "Shree Ji Mobile")],
       ["shopPhone", "'" + (db.shopPhone || "")],
       ["shopAddress", "'" + (db.shopAddress || "")],
