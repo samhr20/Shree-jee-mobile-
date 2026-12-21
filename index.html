@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shree Ji Mobile — Cloud POS & Inventory Manager</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Phone / tablet header -->
+    <header class="mobile-bar">
+      <button class="hamburger" id="menuBtn" onclick="toggleMenu()" aria-label="Menu" aria-expanded="false">☰</button>
+      <strong id="mobileShopName">Shree Ji Mobile</strong>
+      <span class="dot offline" id="mobileDot" title="Sync status"></span>
+    </header>
+    <div class="menu-overlay" onclick="toggleMenu(false)"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">SJ</div>
+        <div>
+          <h1 id="sidebarShopName">Shree Ji Mobile</h1>
+          <p>Cloud POS &amp; Credit</p>
+        </div>
+      </div>
+
+      <nav class="nav-menu" id="navMenu">
+        <button class="nav-btn active" data-tab="dashboard">📊 Dashboard &amp; P&amp;L</button>
+        <button class="nav-btn" data-tab="ledger">📒 Daily Ledger (Sales/Exp)</button>
+        <button class="nav-btn" data-tab="mobiles">📱 Mobile Inventory</button>
+        <button class="nav-btn" data-tab="accessories">🔌 Accessories Stock</button>
+        <button class="nav-btn" data-tab="repairs">🛠️ Repair Job Cards</button>
+        <button class="nav-btn" data-tab="khata">🤝 Credit Ledger</button>
+        <button class="nav-btn" data-tab="emi">📅 EMI &amp; Finance</button>
+        <button class="nav-btn" data-tab="cloud">☁️ Google Sheet &amp; Backup</button>
+      </nav>
+
+      <div class="sync-card" id="syncCard">
+        <div class="sync-status-row">
+          <span class="dot offline" id="syncDot"></span>
+          <strong id="syncStatusText">Offline / Not Connected</strong>
+        </div>
+        <small id="lastSyncTime">Connect Google Sheet in Cloud tab</small>
+        <button class="btn btn-sm btn-light full-width" onclick="manualSyncNow()">🔄 Sync Now</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-area">
+      <button class="fab" id="fab" onclick="toggleActions()" aria-label="Add new" aria-expanded="false">+</button>
+      <div class="fab-overlay" onclick="toggleActions(false)"></div>
+
+      <!-- Top Header & Global Quick Actions -->
+      <header class="topbar">
+        <div>
+          <h2 id="pageTitle">Dashboard &amp; P&amp;L</h2>
+          <p class="subtitle" id="pageSubtitle">Real-time profit, cash drawer, and stock overview</p>
+        </div>
+        <div class="topbar-actions" onclick="toggleActions(false)">
+          <button class="btn btn-primary" onclick="openSaleModal()">+ New Sale / Entry</button>
+          <button class="btn btn-secondary" onclick="openSellMobileModal()">📱 Sell Mobile</button>
+          <button class="btn btn-outline" onclick="openMobileModal()">+ Add Mobile Stock</button>
+          <button class="btn btn-outline" onclick="openRepairModal()">+ Repair Job</button>
+        </div>
+      </header>
+
+      <!-- =============================================================== -->
+      <!-- TAB 1: DASHBOARD & P&L                                          -->
+      <!-- =============================================================== -->
+      <section class="tab-panel active" id="tab-dashboard">
+        <div class="hero-grid" id="heroKpis"></div>
+
+        <div class="filter-bar card">
+          <div class="preset-btns">
+            <button class="chip active" onclick="setDatePreset('today', this)">Today</button>
+            <button class="chip" onclick="setDatePreset('7days', this)">Last 7 Days</button>
+            <button class="chip" onclick="setDatePreset('month', this)">This Month</button>
+            <button class="chip" onclick="setDatePreset('all', this)">All Time</button>
+            <button class="chip custom-toggle" onclick="this.closest('.filter-bar').classList.toggle('custom-open')">📅 Custom</button>
+          </div>
+          <div class="custom-dates">
+            <label>Single Date: <input type="date" id="filterSingleDate" onchange="onSingleDateChange()" /></label>
+            <span class="sep">|</span>
+            <label>From: <input type="date" id="filterFromDate" onchange="onRangeDateChange()" /></label>
+            <label>To: <input type="date" id="filterToDate" onchange="onRangeDateChange()" /></label>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="dashboardKpis"></div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <h3>Selected Period Breakdown</h3>
+            <table class="data-table" id="periodBreakdownTable"></table>
+          </div>
+          <div class="card">
+            <h3>Live Cash, Bank &amp; Inventory Position</h3>
+            <table class="data-table" id="livePositionTable"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 2: DAILY LEDGER                                             -->
+      <!-- =============================================================== -->
+      <section class="tab-panel" id="tab-ledger">
+        <div class="toolbar card">
+          <input type="text" id="ledgerSearch" placeholder="Search by category, item ID, customer, notes..." oninput="renderLedger()" />
+          <select id="ledgerTypeFilter" onchange="renderLedger()">
+            <option value="ALL">All Types</option>
+            <option value="Income">Income Only</option>
+            <option value="Expense">Expenses Only</option>
+            <option value="Settlement">Settlements</option>
+          </select>
+          <button class="btn btn-outline" onclick="exportLedgerCSV()">⬇️ Export Excel (CSV)</button>
+        </div>
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Category</th>
+                <th>Item ID</th>
+                <th>Qty</th>
+                <th>Total (₹)</th>
+                <th>Mode</th>
+                <th>Paid Now (₹)</th>
+                <th>Due (₹)</th>
+                <th>Party</th>
+                <th>Profit (₹)</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 3: MOBILE INVENTORY                                         -->
+      <!-- =============================================================== -->
+      <section class="tab-panel" id="tab-mobiles">
+        <div class="toolbar card">
+          <input type="text" id="mobileSearch" placeholder="Search model, ID, IMEI, supplier, customer..." oninput="renderMobiles()" />
+          <select id="mobileStatusFilter" onchange="renderMobiles()">
+            <option value="ALL">All Mobiles</option>
+            <option value="In Stock">In Stock Only</option>
+            <option value="Sold">Sold Only</option>
+          </select>
+          <button class="btn btn-primary" onclick="openMobileModal()">+ Add New Mobile</button>
+        </div>
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Mobile Model</th>
+                <th>IMEI / Condition</th>
+                <th>Purchase Date</th>
+                <th>Cost (₹)</th>
+                <th>Target (₹)</th>
+                <th>Status (Quick Switch)</th>
+                <th>Sold Price (₹)</th>
+                <th>Profit (₹)</th>
+                <th>Sold Date</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="mobilesBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 4: ACCESSORIES STOCK                                        -->
+      <!-- =============================================================== -->
+      <section class="tab-panel" id="tab-accessories">
+        <div class="toolbar card">
+          <input type="text" id="accSearch" placeholder="Search accessory name or ID..." oninput="renderAccessories()" />
+          <button class="btn btn-primary" onclick="openAccessoryModal()">+ Add Accessory Item</button>
+        </div>
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Accessory Name</th>
+                <th>Unit Cost (₹)</th>
+                <th>Sell Price (₹)</th>
+                <th>Opening</th>
+                <th>Re-stocked</th>
+                <th>Sold</th>
+                <th>Current Stock</th>
+                <th>Stock Value (₹)</th>
+                <th>Status</th>
+                <th>Quick Action</th>
+              </tr>
+            </thead>
+            <tbody id="accessoriesBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 5: REPAIR JOB CARDS                                         -->
+      <!-- =============================================================== -->
+      <section class="tab-panel" id="tab-repairs">
+        <div class="toolbar card">
+          <input type="text" id="repairSearch" placeholder="Search customer, phone, device, fault..." oninput="renderRepairs()" />
+          <select id="repairStatusFilter" onchange="renderRepairs()">
+            <option value="ALL">All Jobs</option>
+            <option value="Pending">Pending</option>
+            <option value="Ready">Ready for Pickup</option>
+            <option value="Delivered">Delivered &amp; Paid</option>
+          </select>
+          <button class="btn btn-primary" onclick="openRepairModal()">+ New Repair Job</button>
+        </div>
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Job ID</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Device &amp; Fault</th>
+                <th>Parts Cost (₹)</th>
+                <th>Bill Amount (₹)</th>
+                <th>Net Profit (₹)</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="repairsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 6: CREDIT LEDGER (KHATA)                                    -->
+      <!-- =============================================================== -->
+      <section class="tab-panel" id="tab-khata">
+        <div class="toolbar card">
+          <input type="text" id="khataSearch" placeholder="Search party name or phone..." oninput="renderKhata()" />
+          <select id="khataTypeFilter" onchange="renderKhata()">
+            <option value="ALL">All Parties</option>
+            <option value="Customer">Customers (To Collect)</option>
+            <option value="Supplier">Suppliers (To Pay)</option>
+          </select>
+          <button class="btn btn-primary" onclick="openPartyModal()">+ Add Party</button>
+        </div>
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Party Name</th>
+                <th>Type</th>
+                <th>Phone</th>
+                <th>Opening Bal (₹)</th>
+                <th>New Credit (₹)</th>
+                <th>Settled (₹)</th>
+                <th>Net Due (₹)</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="khataBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="tab-emi">
+        <div class="toolbar card">
+          <input type="text" id="emiSearch" placeholder="Search customer, phone, item, company..." oninput="renderEmis()" />
+          <select id="emiFilter" onchange="renderEmis()">
+            <option value="OPEN">Open</option>
+            <option value="LATE">Late</option>
+            <option value="MONTH">Due this month</option>
+            <option value="FINANCE">Due from company</option>
+            <option value="CLOSED">Closed</option>
+            <option value="ALL">All</option>
+          </select>
+          <button class="btn btn-primary" onclick="openOldEmiModal()">+ Add Existing EMI</button>
+        </div>
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Customer</th><th>Item</th><th>Finance</th><th>Total (₹)</th><th>Received (₹)</th><th>Pending (₹)</th><th>Next Due</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="emiBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 7: GOOGLE SHEET CLOUD SYNC & SETTINGS                       -->
+      <!-- =============================================================== -->
+      <section class="tab-panel" id="tab-cloud">
+        <div class="two-col-grid">
+          <div class="card">
+            <h3>☁️ Google Sheets Live Cloud Connection</h3>
+            <p class="muted-text">Connect your Google Apps Script Web App URL below. Once connected, every sale, mobile, repair, or credit entry automatically syncs to your Google Sheet in real time.</p>
+            
+            <div class="form-group">
+              <label>Google Apps Script Web App URL (ends with <code>/exec</code>)</label>
+              <input type="url" id="googleScriptUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+            </div>
+            <div class="form-group">
+              <label>Shop Password (same as <code>SHOP_TOKEN</code> in Apps Script)</label>
+              <input type="password" id="shopTokenInput" autocomplete="off" />
+            </div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" onclick="saveAndTestCloudUrl()">🔗 Save &amp; Test Connection</button>
+              <button class="btn btn-secondary" onclick="manualSyncNow()">🔄 Sync Now</button>
+            </div>
+            <div id="cloudTestMessage" class="alert-box hidden"></div>
+          </div>
+
+          <div class="card">
+            <h3>🏪 Shop Details &amp; Opening Cash</h3>
+            <div class="form-group">
+              <label>Shop Name (Printed on Receipts)</label>
+              <input type="text" id="settingShopName" />
+            </div>
+            <div class="form-group">
+              <label>Shop Phone / WhatsApp</label>
+              <input type="text" id="settingShopPhone" placeholder="+91 98765 43210" />
+            </div>
+            <div class="form-group">
+              <label>Shop Address</label>
+              <input type="text" id="settingShopAddress" placeholder="Main Market, Haryana" />
+            </div>
+            <div class="form-group">
+              <label>Opening Cash in Drawer (₹)</label>
+              <input type="number" id="settingOpeningCash" />
+            </div>
+            <button class="btn btn-primary" onclick="saveShopSettings()">💾 Save Shop Settings</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 16px;">
+          <h3>🛡️ Offline Safety Backup &amp; Restore (.JSON)</h3>
+          <p class="muted-text">Even with Google Sheets active, you can download a full backup file anytime or restore an older backup.</p>
+          <div class="btn-row">
+            <button class="btn btn-outline" onclick="downloadJsonBackup()">⬇️ Download Full Backup (.JSON)</button>
+            <label class="btn btn-outline file-btn">
+              ⬆️ Restore Backup (.JSON)
+              <input type="file" accept=".json" onchange="restoreJsonBackup(event)" hidden />
+            </label>
+            <button class="btn btn-danger" onclick="loadSampleDemoData()">🗑️ Clear All Data (Start Fresh)</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODALS                                                              -->
+  <!-- =================================================================== -->
+  <div class="modal-backdrop hidden" id="modalBackdrop">
+    <div class="modal-box" id="modalBox">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal</h3>
+        <button class="close-btn" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
