@@ -66,9 +66,7 @@
         </div>
       </header>
 
-      <!-- =============================================================== -->
-      <!-- TAB 1: DASHBOARD & P&L                                          -->
-      <!-- =============================================================== -->
+      <!-- TAB 1: DASHBOARD & P&L -->
       <section class="tab-panel active" id="tab-dashboard">
         <div class="hero-grid" id="heroKpis"></div>
 
@@ -102,9 +100,7 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- TAB 2: DAILY LEDGER                                             -->
-      <!-- =============================================================== -->
+      <!-- TAB 2: DAILY LEDGER -->
       <section class="tab-panel" id="tab-ledger">
         <div class="toolbar card">
           <input type="text" id="ledgerSearch" placeholder="Search by category, item ID, customer, notes..." oninput="renderLedger()" />
@@ -138,9 +134,7 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- TAB 3: MOBILE INVENTORY                                         -->
-      <!-- =============================================================== -->
+      <!-- TAB 3: MOBILE INVENTORY -->
       <section class="tab-panel" id="tab-mobiles">
         <div class="toolbar card">
           <input type="text" id="mobileSearch" placeholder="Search model, ID, IMEI, supplier, customer..." oninput="renderMobiles()" />
@@ -173,9 +167,7 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- TAB 4: ACCESSORIES STOCK                                        -->
-      <!-- =============================================================== -->
+      <!-- TAB 4: ACCESSORIES STOCK -->
       <section class="tab-panel" id="tab-accessories">
         <div class="toolbar card">
           <input type="text" id="accSearch" placeholder="Search accessory name or ID..." oninput="renderAccessories()" />
@@ -203,9 +195,7 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- TAB 5: REPAIR JOB CARDS                                         -->
-      <!-- =============================================================== -->
+      <!-- TAB 5: REPAIR JOB CARDS -->
       <section class="tab-panel" id="tab-repairs">
         <div class="toolbar card">
           <input type="text" id="repairSearch" placeholder="Search customer, phone, device, fault..." oninput="renderRepairs()" />
@@ -237,9 +227,7 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- TAB 6: CREDIT LEDGER (KHATA)                                    -->
-      <!-- =============================================================== -->
+      <!-- TAB 6: CREDIT LEDGER (KHATA) -->
       <section class="tab-panel" id="tab-khata">
         <div class="toolbar card">
           <input type="text" id="khataSearch" placeholder="Search party name or phone..." oninput="renderKhata()" />
@@ -291,15 +279,13 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- TAB 7: GOOGLE SHEET CLOUD SYNC & SETTINGS                       -->
-      <!-- =============================================================== -->
+      <!-- TAB 7: GOOGLE SHEET CLOUD SYNC & SETTINGS -->
       <section class="tab-panel" id="tab-cloud">
         <div class="two-col-grid">
           <div class="card">
             <h3>☁️ Google Sheets Live Cloud Connection</h3>
             <p class="muted-text">Connect your Google Apps Script Web App URL below. Once connected, every sale, mobile, repair, or credit entry automatically syncs to your Google Sheet in real time.</p>
-            
+
             <div class="form-group">
               <label>Google Apps Script Web App URL (ends with <code>/exec</code>)</label>
               <input type="url" id="googleScriptUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
@@ -317,7 +303,7 @@
           </div>
 
           <div class="card">
-            <h3>🏪 Shop Details &amp; Opening Cash</h3>
+            <h3>🏪 Shop Details &amp; Opening Balances</h3>
             <div class="form-group">
               <label>Shop Name (Printed on Receipts)</label>
               <input type="text" id="settingShopName" />
@@ -330,9 +316,15 @@
               <label>Shop Address</label>
               <input type="text" id="settingShopAddress" placeholder="Main Market, Haryana" />
             </div>
-            <div class="form-group">
-              <label>Opening Cash in Drawer (₹)</label>
-              <input type="number" id="settingOpeningCash" />
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Opening Cash in Drawer (₹)</label>
+                <input type="number" id="settingOpeningCash" />
+              </div>
+              <div class="form-group">
+                <label>Opening UPI / Bank Balance (₹)</label>
+                <input type="number" id="settingOpeningUpi" />
+              </div>
             </div>
             <button class="btn btn-primary" onclick="saveShopSettings()">💾 Save Shop Settings</button>
           </div>
@@ -354,9 +346,7 @@
     </main>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- MODALS                                                              -->
-  <!-- =================================================================== -->
+  <!-- MODALS -->
   <div class="modal-backdrop hidden" id="modalBackdrop">
     <div class="modal-box" id="modalBox">
       <div class="modal-header">
