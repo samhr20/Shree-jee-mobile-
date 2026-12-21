@@ -1,23 +1,23 @@
 /**
  * ============================================================================
- * SHREE JI MOBILE — GOOGLE SHEETS CLOUD BACKEND (Google Apps Script)
+ * SHREE JI MOBILE — GOOGLE SHEETS CLOUD BACKEND (Google Apps Script) — v3
  * ============================================================================
  * How to deploy:
- * 1. Open Google Sheets (sheets.google.com) -> Create a new blank spreadsheet.
- * 2. Name it: "Shree Ji Mobile - Cloud Database"
- * 3. Go to Extensions -> Apps Script.
- * 4. Delete existing code in Code.gs and paste this ENTIRE file.
- * 5. Click Save (Ctrl+S), then click Deploy -> New deployment.
- * 6. Select type: "Web app"
- *    - Description: Shree Ji Mobile API
- *    - Execute as: Me (your Google account)
- *    - Who has access: Anyone (required so your browser app can reach it without OAuth popups; keep your URL private!)
- * 7. Click Deploy -> Authorize access -> Advanced -> Go to project (unsafe) -> Allow.
- * 8. Project Settings (gear icon) -> Script properties -> add SHOP_TOKEN = a long password of your choice.
- * 9. Copy the "Web App URL" (ends with /exec) and paste it inside the POS App -> Cloud Sync Settings!
+ * 1. Open your Google Sheet -> Extensions -> Apps Script.
+ * 2. Delete existing code in Code.gs and paste this ENTIRE file.
+ * 3. Click Save (Ctrl+S).
+ * 4. Project Settings (gear icon) -> Script properties -> add SHOP_TOKEN = a long password.
+ * 5. Deploy -> Manage deployments -> pencil (edit) icon -> Version: "New version" -> Deploy.
+ *    (First time: Deploy -> New deployment -> Web app -> Execute as: Me,
+ *     Who has access: Anyone -> Deploy -> Authorize.)
+ * 6. Copy the Web App URL (ends with /exec) and paste it in the POS app
+ *    -> "Google Sheet & Backup" tab, with the same password.
  * ============================================================================
  */
 
+const API_VERSION = 3;
+
+// New columns are only ever added at the END, so old rows stay correct.
 const SHEETS_CONFIG = {
   Mobiles: [
     "id", "model", "imei", "purchaseDate", "supplier",
@@ -28,7 +28,8 @@ const SHEETS_CONFIG = {
   ],
   Ledger: [
     "id", "date", "category", "itemId", "qty",
-    "amount", "payMode", "paidNow", "partyName", "notes"
+    "amount", "payMode", "paidNow", "partyName", "notes",
+    "cashPaid", "upiPaid", "emiId", "emiPaid", "extraIncome", "charge"
   ],
   Repairs: [
     "id", "date", "customer", "phone", "deviceModel",
@@ -37,10 +38,23 @@ const SHEETS_CONFIG = {
   Parties: [
     "id", "name", "type", "phone", "openingBal", "notes"
   ],
+  Emis: [
+    "id", "type", "saleTxnId", "date", "customer", "phone", "itemName",
+    "company", "loanNo", "principal", "interest", "months", "firstDue"
+  ],
   Settings: [
     "key", "value"
   ]
 };
+
+const COLLECTION_SHEETS = ["Mobiles", "Accessories", "Ledger", "Repairs", "Parties", "Emis"];
+
+const NUMBER_HEADERS = [
+  "cost", "targetPrice", "soldPrice", "price", "openingQty", "minAlert", "qty",
+  "amount", "paidNow", "partsCost", "serviceCharge", "openingBal",
+  "cashPaid", "upiPaid", "emiPaid", "extraIncome", "charge",
+  "principal", "interest", "months"
+];
 
 function setupSheetsIfNeeded() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -50,7 +64,13 @@ function setupSheetsIfNeeded() {
       sheet = ss.insertSheet(sheetName);
     }
     const headers = SHEETS_CONFIG[sheetName];
-    if (sheet.getLastRow() === 0) {
+    // Write headers when the sheet is new OR an older version has fewer columns
+    let current = [];
+    if (sheet.getLastRow() > 0) {
+      current = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+    }
+    const same = current.length === headers.length && headers.every((h, i) => current[i] === h);
+    if (!same) {
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.getRange(1, 1, 1, headers.length)
         .setFontWeight("bold")
@@ -71,6 +91,7 @@ function readSheetObjects(sheet, headers) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
   const data = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
+  const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   return data
     .filter(row => row.some(cell => cell !== "" && cell !== null))
     .map(row => {
@@ -78,15 +99,13 @@ function readSheetObjects(sheet, headers) {
       headers.forEach((h, idx) => {
         let val = row[idx];
         if (val instanceof Date) {
-          val = Utilities.formatDate(val, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), "yyyy-MM-dd");
+          val = Utilities.formatDate(val, tz, "yyyy-MM-dd");
         }
         obj[h] = val;
       });
       return obj;
     });
 }
-
-const NUMBER_HEADERS = ["cost", "targetPrice", "soldPrice", "price", "openingQty", "minAlert", "qty", "amount", "paidNow", "partsCost", "serviceCharge", "openingBal"];
 
 // Text is stored as text (keeps +91, leading zeros, IMEI and dates; blocks formulas)
 function toCell(header, value) {
@@ -108,12 +127,11 @@ function writeSheetObjects(sheet, headers, records) {
 }
 
 function jsonResponse(payload) {
+  payload.version = API_VERSION;
   return ContentService
     .createTextOutput(JSON.stringify(payload))
     .setMimeType(ContentService.MimeType.JSON);
 }
-
-const COLLECTION_SHEETS = ["Mobiles", "Accessories", "Ledger", "Repairs", "Parties"];
 
 function readDatabase(ss) {
   const db = {};
